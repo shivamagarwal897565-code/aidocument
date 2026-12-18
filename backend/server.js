@@ -6,10 +6,13 @@ import cors from "cors";
 import helmet from "helmet";
 
 import connectDB from "./config/db.js";
+import { startWorker } from "./workers/documentWorker.js";
+
 import documentRoutes from "./routes/documentRoutes.js";
 import healthRoutes from "./routes/healthRoutes.js";
 import authRoutes from "./routes/authRoutes.js";
 import conversationRoutes from "./routes/conversationRoutes.js";
+
 import {
     notFound,
     errorHandler
@@ -39,12 +42,39 @@ app.use(errorHandler);
 
 const PORT = process.env.PORT || 5000;
 
+let server;
+let worker;
+
+const shutdown = async (signal) => {
+    console.log(`${signal} received. Shutting down...`);
+
+    if (server) {
+        server.close();
+    }
+
+    if (worker) {
+        await worker.stop();
+    }
+
+    process.exit(0);
+};
+
 const startServer = async () => {
     try {
         await connectDB();
 
-        app.listen(PORT, "0.0.0.0", () => {
+        worker = startWorker();
+
+        server = app.listen(PORT, "0.0.0.0", () => {
             console.log(`Server running on port ${PORT}`);
+            console.log("Document worker running in the same service");
+        });
+
+        process.once("SIGINT", () => shutdown("SIGINT"));
+        process.once("SIGTERM", () => shutdown("SIGTERM"));
+
+        worker.done.catch((error) => {
+            console.error("Document worker startup failed:", error);
         });
 
     } catch (error) {

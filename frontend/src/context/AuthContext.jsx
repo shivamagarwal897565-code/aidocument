@@ -33,7 +33,9 @@ export function AuthProvider({ children }) {
 
     useEffect(() => {
         const restoreSession = async () => {
-            const token = localStorage.getItem("token");
+            localStorage.removeItem("token");
+
+            const token = sessionStorage.getItem("token");
 
             if (!token) {
                 setLoading(false);
@@ -43,7 +45,7 @@ export function AuthProvider({ children }) {
             try {
                 await refreshUser();
             } catch {
-                localStorage.removeItem("token");
+                sessionStorage.removeItem("token");
                 setUser(null);
             } finally {
                 setLoading(false);
@@ -60,12 +62,12 @@ export function AuthProvider({ children }) {
             throw new Error(response.message || "Login failed.");
         }
 
-        localStorage.setItem("token", response.token);
+        sessionStorage.setItem("token", response.token);
 
         try {
             return await refreshUser();
         } catch (error) {
-            localStorage.removeItem("token");
+            sessionStorage.removeItem("token");
             setUser(null);
             throw error;
         }
@@ -78,19 +80,19 @@ export function AuthProvider({ children }) {
             throw new Error(response.message || "Registration failed.");
         }
 
-        localStorage.setItem("token", response.token);
+        sessionStorage.setItem("token", response.token);
 
         try {
             return await refreshUser();
         } catch (error) {
-            localStorage.removeItem("token");
+            sessionStorage.removeItem("token");
             setUser(null);
             throw error;
         }
     };
 
     const logout = () => {
-        localStorage.removeItem("token");
+        sessionStorage.removeItem("token");
         setUser(null);
     };
 

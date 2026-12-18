@@ -2,6 +2,7 @@
 import "dotenv/config";
 
 import crypto from "crypto";
+import { pathToFileURL } from "node:url";
 
 import connectDB from "../config/db.js";
 import Document from "../models/Document.js";
@@ -349,33 +350,69 @@ const claimNextDocument = async () => {
         : null;
 };
 
-const startWorker = async () => {
-    await connectDB();
+export const startWorker = ({ connect = false } = {}) => {
+    let running = true;
 
-    console.log("Document processing worker started");
-
-    while (true) {
-        try {
-            const job = await claimNextDocument();
-
-            if (!job) {
-                await sleep(POLL_INTERVAL);
-                continue;
-            }
-
-            await processDocument(
-                job.document,
-                job.workerLeaseId
-            );
-
-        } catch (error) {
-            console.error("Worker error:", error);
-            await sleep(POLL_INTERVAL);
+    const run = async () => {
+        if (connect) {
+            await connectDB();
         }
-    }
+
+        console.log("Document processing worker started");
+
+        while (running) {
+            try {
+                const job = await claimNextDocument();
+
+                if (!job) {
+                    await sleep(POLL_INTERVAL);
+                    continue;
+                }
+
+                await processDocument(
+                    job.document,
+                    job.workerLeaseId
+                );
+
+            } catch (error) {
+                console.error("Worker error:", error);
+                await sleep(POLL_INTERVAL);
+            }
+        }
+
+        console.log("Document processing worker stopped");
+    };
+
+    const done = run();
+
+    return {
+        done,
+        stop: async () => {
+            running = false;
+            await done;
+        }
+    };
 };
 
-startWorker().catch((error) => {
-    console.error("Worker startup failed:", error);
-    process.exit(1);
-});
+const isMainModule =
+    process.argv[1] &&
+    pathToFileURL(process.argv[1]).href === import.meta.url;
+
+if (isMainModule) {
+    const worker = startWorker({
+        connect: true
+    });
+
+    const shutdown = async () => {
+        await worker.stop();
+        process.exit(0);
+    };
+
+    process.once("SIGINT", shutdown);
+    process.once("SIGTERM", shutdown);
+
+    worker.done.catch((error) => {
+        console.error("Worker startup failed:", error);
+        process.exit(1);
+    });
+}
